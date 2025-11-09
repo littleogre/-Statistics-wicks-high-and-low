@@ -1,0 +1,1107 @@
+//@version=6
+indicator("[Statistics] wicks high and low", overlay = true)
+
+// === INPUTS ===
+
+// --- General Settings ---
+var string GRP_GENERAL = "General Settings"
+i_hourlyTimezone = input.string("America/New_York", "Timezone (Custom & Session)", options = [
+     // Americas (North)
+     "America/Los_Angeles", "America/Vancouver", "America/Phoenix", "America/Denver", "America/Chicago", "America/Mexico_City", "America/New_York", "America/Toronto", 
+     // Americas (South)
+     "America/Bogota", "America/Lima", "America/Caracas", "America/Santiago", "America/Buenos_Aires", "America/Sao_Paulo",
+     // Europe
+     "Europe/London", "Europe/Dublin", "Europe/Lisbon", "Europe/Paris", "Europe/Berlin", "Europe/Madrid", "Europe/Rome", "Europe/Stockholm", "Europe/Zurich", "Europe/Athens", "Europe/Helsinki", "Europe/Amsterdam", "Europe/Oslo", "Europe/Warsaw",
+     // Europe/Middle East
+     "Europe/Moscow", "Europe/Istanbul", "Asia/Jerusalem", "Asia/Dubai", "Asia/Tehran", "Asia/Riyadh",
+     // Asia/Pacific
+     "Asia/Karachi", "Asia/Kolkata", "Asia/Bangkok", "Asia/Ho_Chi_Minh", "Asia/Singapore", "Asia/Hong_Kong", "Asia/Shanghai", "Asia/Taipei", "Asia/Seoul", "Asia/Tokyo", 
+     // Australia/Pacific
+     "Australia/Perth", "Australia/Sydney", "Australia/Adelaide", "Australia/Brisbane", "Pacific/Auckland", "Pacific/Honolulu",
+     // UTC
+     "Etc/UTC"
+     ], group = GRP_GENERAL, tooltip = "Selects the reference timezone. Used for the Custom and Session tables to correctly handle Daylight Saving Time (DST) shifts.") 
+i_dividerColor = input.color(color.new(color.white, 0), "Divider Color (All Modules)", group = GRP_GENERAL, tooltip = "Selects the color for all enabled dividers.") 
+i_showDividerLabels = input.bool(true, "Show Divider Labels", group = GRP_GENERAL, tooltip = "Adds text labels (e.g., 'Weekly', 'Session Start') to the bottom of all enabled dividers.")
+i_highlightActiveTimezone = input.bool(true, "Fade Inactive STD/DST Column", group = GRP_GENERAL, tooltip = "If checked, the text of the inactive time column (STD or DST) will be 'faded' (set to gray).") 
+
+// --- Daily Largest Top/Bottom Wick of the Week ---
+var string GRP_DAILY = "Daily Largest Top/Bottom Wick of the Week" 
+i_enableDailyLogic = input.bool(false, "Enable Daily Analysis", group = GRP_DAILY, tooltip = "Enables the 'Daily largest top/bottom wick of the week' analysis. This logic only runs when the chart timeframe is set to 1D.") 
+i_showDivider_D = input.bool(false, "Show Weekly Divider", group = GRP_DAILY, tooltip = "Shows a vertical divider at the start of every week. Only visible when Daily Analysis is enabled.") 
+i_showDailyTable = input.bool(true, "Show table", inline = "table_d", group = GRP_DAILY, tooltip = "Shows/hides the statistics table for the Daily analysis.") 
+i_tablePos_D = input.string(position.bottom_right, "Table Position", options = [position.top_left, position.top_right, position.middle_left, position.middle_right, position.bottom_left, position.bottom_right], group = GRP_DAILY, tooltip = "Selects the table's position on the chart.") 
+i_tableSize_D = input.string(size.normal, "Table Size", options = [size.tiny, size.small, size.normal, size.large, size.huge], group = GRP_DAILY, tooltip = "Selects the table's font size.") 
+i_showSun_D = input.bool(false, "Show Sunday", inline = "days", group = GRP_DAILY, tooltip = "Shows/hides the 'Sunday' row in the Daily table.") 
+i_showSat_D = input.bool(false, "Show Saturday", inline = "days", group = GRP_DAILY, tooltip = "Shows/hides the 'Saturday' row in the Daily table.") 
+
+i_showLabels_D = input.bool(false, "Show labels", group = GRP_DAILY, tooltip = "Shows/hides the labels on the 1D chart for the bar that made the largest top or bottom wick of the week.") 
+i_howLabelColor_D = input.color(color.new(color.teal, 70), "Top Wick Label", group = GRP_DAILY, tooltip = "Selects the color for the 'Daily Largest Top Wick' label.") 
+i_lowLabelColor_D = input.color(color.new(color.red, 70), "Bottom Wick Label", group = GRP_DAILY, tooltip = "Selects the color for the 'Daily Largest Bottom Wick' label.") 
+
+// --- Weekly Largest Top/Bottom Wick of the Month ---
+var string GRP_WOM = "Weekly Largest Top/Bottom Wick of the Month" 
+i_enableWOMLogic = input.bool(false, "Enable 'Week of Month' Analysis", group = GRP_WOM, tooltip = "Enables the 'Weekly largest top/bottom wick of the month' analysis. This logic only runs when the chart timeframe is set to 1W.") 
+i_showDivider_WOM = input.bool(false, "Show Monthly Divider", group = GRP_WOM, tooltip = "Shows a vertical divider at the start of every month. Only visible when 'Week of Month' Analysis is enabled.") 
+i_showWOMTable = input.bool(true, "Show table", inline = "table_wom", group = GRP_WOM, tooltip = "Shows/hides the statistics table for the 'Week of Month' analysis.") 
+i_tablePos_WOM = input.string(position.bottom_right, "Table Position", options = [position.top_left, position.top_right, position.middle_left, position.middle_right, position.bottom_left, position.bottom_right], group = GRP_WOM, tooltip = "Selects the table's position on the chart.") 
+i_tableSize_WOM = input.string(size.normal, "Table Size", options = [size.tiny, size.small, size.normal, size.large, size.huge], group = GRP_WOM, tooltip = "Selects the table's font size.") 
+
+i_showLabels_WOM = input.bool(false, "Show labels", group = GRP_WOM, tooltip = "Shows/hides the labels on the 1W chart for the bar that made the largest top or bottom wick of the month.") 
+i_howLabelColor_WOM = input.color(color.new(color.teal, 70), "Top Wick Label", group = GRP_WOM, tooltip = "Selects the color for the 'Weekly Largest Top Wick' label.") 
+i_lowLabelColor_WOM = input.color(color.new(color.red, 70), "Bottom Wick Label", group = GRP_WOM, tooltip = "Selects the color for the 'Weekly Largest Bottom Wick' label.") 
+
+// --- Monthly Largest Top/Bottom Wick of the Year ---
+var string GRP_MOY = "Monthly Largest Top/Bottom Wick of the Year" 
+i_enableMOYLogic = input.bool(false, "Enable 'Month of Year' Analysis", group = GRP_MOY, tooltip = "Enables the 'Monthly largest top/bottom wick of the year' analysis. This logic only runs when the chart timeframe is set to 1M.") 
+i_showDivider_MOY = input.bool(false, "Show Yearly Divider", group = GRP_MOY, tooltip = "Shows a vertical divider at the start of every year. Only visible when 'Month of Year' Analysis is enabled.") 
+i_showMOYTable = input.bool(true, "Show table", inline = "table_moy", group = GRP_MOY, tooltip = "Shows/hides the statistics table for the 'Month of Year' analysis.") 
+i_tablePos_MOY = input.string(position.bottom_right, "Table Position", options = [position.top_left, position.top_right, position.middle_left, position.middle_right, position.bottom_left, position.bottom_right], group = GRP_MOY, tooltip = "Selects the table's position on the chart.") 
+i_tableSize_MOY = input.string(size.normal, "Table Size", options = [size.tiny, size.small, size.normal, size.large, size.huge], group = GRP_MOY, tooltip = "Selects the table's font size.") 
+
+i_showLabels_MOY = input.bool(false, "Show labels", group = GRP_MOY, tooltip = "Shows/hides the labels on the 1M chart for the bar that made the largest top or bottom wick of the year.") 
+i_howLabelColor_MOY = input.color(color.new(color.teal, 70), "Top Wick Label", group = GRP_MOY, tooltip = "Selects the color for the 'Monthly Largest Top Wick' label.") 
+i_lowLabelColor_MOY = input.color(color.new(color.red, 70), "Bottom Wick Label", group = GRP_MOY, tooltip = "Selects the color for the 'Monthly Largest Bottom Wick' label.") 
+
+// --- Custom Timeframe Analysis Settings ---
+var string GRP_C = "Custom Timeframe Wick Analysis"
+i_enableCustomLogic = input.bool(false, "Enable Custom Analysis", group = GRP_C, tooltip = "Enables the 'Custom' analysis. This module runs on your CURRENT chart timeframe (LTF) as long as it's LOWER than the 'Higher Timeframe' you select below.") 
+i_customHTF = input.timeframe("1D", "Higher Timeframe", group = GRP_C, tooltip = "Select the 'Higher Timeframe' (HTF) to analyze. The script will find the largest top/bottom wick candle of this period using data from your current chart timeframe (LTF).")
+i_showDivider_C = input.bool(false, "Show HTF Divider", group = GRP_C, tooltip = "Shows a vertical divider at the start of every 'Higher Timeframe' period.") 
+i_showCustomTable = input.bool(true, "Show table", inline = "table_c", group = GRP_C, tooltip = "Shows/hides the statistics table for the Custom analysis.") 
+i_tablePos_C = input.string(position.bottom_right, "Table Position", options = [position.top_left, position.top_right, position.middle_left, position.middle_right, position.bottom_left, position.bottom_right], group = GRP_C, tooltip = "Selects the table's position on the chart.") 
+i_tableSize_C = input.string(size.normal, "Table Size", options = [size.tiny, size.small, size.normal, size.large, size.huge], group = GRP_C, tooltip = "Selects the table's font size.") 
+i_limitCustomRows = input.bool(true, "Limit Table Rows", group = GRP_C, tooltip = "If checked, the table will only show the 'Top N' most frequent candle times, based on the 'Max Table Rows' setting.")
+i_maxCustomRows = input.int(20, "Max Table Rows", minval = 1, group = GRP_C, tooltip = "Sets the maximum number of rows to display in the Custom table. The table will show the most frequent (Top Wick + Bottom Wick) candle times.")
+
+i_showLabels_C = input.bool(false, "Show labels", group = GRP_C, tooltip = "Shows/hides the labels on the chart for the LTF bar that made the largest top or bottom wick of the HTF period.") 
+i_highVolLabelColor_C = input.color(color.new(color.teal, 70), "Top Wick Label", group = GRP_C, tooltip = "Selects the color for the 'Largest Top Wick' label.") 
+i_lowVolLabelColor_C = input.color(color.new(color.red, 70), "Bottom Wick Label", group = GRP_C, tooltip = "Selects the color for the 'Largest Bottom Wick' label.") 
+
+// --- Session Statistics Settings ---
+var string GRP_SESS = "Session Largest Top/Bottom Wick Statistics"
+i_enableSessionLogic = input.bool(true, "Enable Session Analysis", group = GRP_SESS, tooltip = "Enables the 'Session' analysis. This module runs on intraday timeframes (e.g., 5m, 1H) and analyzes a specific time window you define.")
+i_session_S = input.session("0930-1600", "Session", group = GRP_SESS, tooltip = "Session time in 24-hour HHMM-HHMM format. E.g., 0930-1600. Session end is exclusive (e.g., 1600 means the session ends at 15:59:59). Uses the 'Timezone' from 'General Settings'.")
+
+i_showDividers_S = input.bool(true, "Show Dividers", group = GRP_SESS, tooltip = "Shows vertical dotted dividers at the start and end of the session. Uses the 'Divider Color' from General Settings.")
+
+i_showTable_S = input.bool(true, "Show Table", inline = "table_s", group = GRP_SESS, tooltip = "Shows/hides the statistics table.") 
+i_tablePos_S = input.string(position.bottom_right, "Table Position", options = [position.top_left, position.top_right, position.middle_left, position.middle_right, position.bottom_left, position.bottom_right], group = GRP_SESS) 
+i_tableSize_S = input.string(size.normal, "Table Size", options = [size.tiny, size.small, size.normal, size.large, size.huge], group = GRP_SESS) 
+i_limitRows_S = input.bool(true, "Limit Table Rows", group = GRP_SESS, tooltip = "If checked, the table will only show the 'Top N' most frequent candle times, based on the 'Max Table Rows' setting.")
+i_maxRows_S = input.int(20, "Max Table Rows", minval = 1, group = GRP_SESS, tooltip = "Sets the maximum number of rows to display.")
+
+i_showLabels_S = input.bool(false, "Show Labels", group = GRP_SESS, tooltip = "Shows/hides labels on the chart for the candle that made the largest top or bottom wick of the session.") 
+i_highLabelColor_S = input.color(color.new(color.teal, 70), "Top Wick Label", group = GRP_SESS) 
+i_lowLabelColor_S = input.color(color.new(color.red, 70), "Bottom Wick Label", group = GRP_SESS) 
+
+
+// === CONSTANTS ===
+int MAX_LOOKBACK = 500
+
+
+// === TIMEFRAME CHECKS ===
+int SECS_IN_DAY = 86400
+int chartSecs = timeframe.in_seconds(timeframe.period)
+int chartDurationInMinutes = chartSecs / 60
+
+bool runDailyLogic = i_enableDailyLogic and (timeframe.isdaily and timeframe.multiplier == 1)
+bool runWOMLogic = i_enableWOMLogic and (timeframe.isweekly and timeframe.multiplier == 1) 
+bool runMOYLogic = i_enableMOYLogic and (timeframe.ismonthly and timeframe.multiplier == 1) 
+bool runCustomLogic = i_enableCustomLogic and chartSecs < timeframe.in_seconds(i_customHTF)
+bool runSessionLogic = i_enableSessionLogic and (chartSecs < SECS_IN_DAY) 
+
+// === HELPER FUNCTIONS (MOVED TO TOP) ===
+
+f_dayToString(day) => 
+    string dayStr = ""
+    if day == dayofweek.sunday
+        dayStr := "Sun"
+    else if day == dayofweek.monday
+        dayStr := "Mon"
+    else if day == dayofweek.tuesday
+        dayStr := "Tue"
+    else if day == dayofweek.wednesday
+        dayStr := "Wed"
+    else if day == dayofweek.thursday
+        dayStr := "Thu"
+    else if day == dayofweek.friday
+        dayStr := "Fri"
+    else if day == dayofweek.saturday
+        dayStr := "Sat"
+    dayStr
+
+f_monthToString(monthNum) => 
+    string monthStr = ""
+    if monthNum == 1
+        monthStr := "Jan"
+    else if monthNum == 2
+        monthStr := "Feb"
+    else if monthNum == 3
+        monthStr := "Mar"
+    else if monthNum == 4
+        monthStr := "Apr"
+    else if monthNum == 5
+        monthStr := "May"
+    else if monthNum == 6
+        monthStr := "Jun"
+    else if monthNum == 7
+        monthStr := "Jul"
+    else if monthNum == 8
+        monthStr := "Aug"
+    else if monthNum == 9
+        monthStr := "Sep"
+    else if monthNum == 10
+        monthStr := "Oct"
+    else if monthNum == 11
+        monthStr := "Nov"
+    else if monthNum == 12
+        monthStr := "Dec"
+    monthStr
+
+f_timeToString(h, m) =>
+    int safeHour = (h % 24 + 24) % 24
+    int safeMinute = (m % 60 + 60) % 60
+    str.format("{0,number,00}:{1,number,00}", safeHour, safeMinute)
+
+f_formatTimeframe(tf) =>
+    string formattedTf = ""
+    if str.contains(tf, "M")
+        formattedTf := tf 
+    else if str.contains(tf, "W")
+        formattedTf := tf 
+    else if str.contains(tf, "D")
+        formattedTf := tf
+    else
+        int minutes = int(nz(str.tonumber(tf)))
+        if minutes == 0
+            formattedTf := tf 
+        else if minutes < 60
+            formattedTf := str.tostring(minutes) + "m"
+        else
+            formattedTf := str.tostring(minutes / 60) + "H"
+    formattedTf
+
+f_calculateOffset(t, tz) =>
+    int utc_day = dayofmonth(t, "Etc/UTC")
+    int local_day = dayofmonth(t, tz)
+    int utc_hour = hour(t, "Etc/UTC")
+    int local_hour = hour(t, tz)
+    
+    int day_diff = local_day - utc_day
+    if day_diff > 1
+        day_diff := -1 
+    else if day_diff < -1
+        day_diff := 1 
+        
+    int hour_diff = local_hour - utc_hour
+    int offset = (day_diff * 24) + hour_diff
+    offset
+
+// Table cell drawing functions
+f_fillCell(tbl, col, row, cellText, bgColor, txtColor, txtSize) =>
+    table.cell(tbl, col, row, cellText, text_color = txtColor, bgcolor = bgColor, text_size = txtSize)
+
+f_drawHeader(tbl, col, row, headerText, txtSize, txtColor = color.white) =>
+    f_fillCell(tbl, col, row, headerText, color.new(color.gray, 20), txtColor, txtSize)
+
+// Daily table row (DOW)
+f_drawRow_Daily(tbl, row, index, name, twCounts, bwCounts, totalWeeks, maxTWCount, maxBWCount, txtSize) =>
+    int twVal = array.get(twCounts, index)
+    int bwVal = array.get(bwCounts, index)
+    float twPct = (twVal / totalWeeks)*100
+    float bwPct = (bwVal / totalWeeks) * 100
+    color twColor = color.from_gradient(twVal, 0.0, maxTWCount, color.new(color.teal, 90), color.new(color.teal, 30))
+    color bwColor = color.from_gradient(bwVal, 0.0, maxBWCount, color.new(color.red, 90), color.new(color.red, 30))
+    f_fillCell(tbl, 0, row, name, color.new(color.gray, 20), color.white, txtSize)
+    f_fillCell(tbl, 1, row, str.tostring(twVal), twColor, color.white, txtSize)
+    f_fillCell(tbl, 2, row, str.tostring(twPct, "0.0") + "%", twColor, color.white, txtSize)
+    f_fillCell(tbl, 3, row, str.tostring(bwVal), bwColor, color.white, txtSize)
+    f_fillCell(tbl, 4, row, str.tostring(bwPct, "0.0") + "%", bwColor, color.white, txtSize)
+
+// Weekly table row (WOM) 
+f_drawRow_WOM(tbl, row, index, name, twCounts, bwCounts, totalMonths, maxTWCount, maxBWCount, txtSize) =>
+    int twVal = array.get(twCounts, index)
+    int bwVal = array.get(bwCounts, index)
+    float twPct = (twVal / totalMonths)*100
+    float bwPct = (bwVal / totalMonths) * 100
+    color twColor = color.from_gradient(twVal, 0.0, maxTWCount, color.new(color.teal, 90), color.new(color.teal, 30)) 
+    color bwColor = color.from_gradient(bwVal, 0.0, maxBWCount, color.new(color.red, 90), color.new(color.red, 30)) 
+    f_fillCell(tbl, 0, row, name, color.new(color.gray, 20), color.white, txtSize)
+    f_fillCell(tbl, 1, row, str.tostring(twVal), twColor, color.white, txtSize)
+    f_fillCell(tbl, 2, row, str.tostring(twPct, "0.0") + "%", twColor, color.white, txtSize)
+    f_fillCell(tbl, 3, row, str.tostring(bwVal), bwColor, color.white, txtSize)
+    f_fillCell(tbl, 4, row, str.tostring(bwPct, "0.0") + "%", bwColor, color.white, txtSize)
+
+// Monthly table row (MOY) 
+f_drawRow_MOY(tbl, row, index, name, twCounts, bwCounts, totalYears, maxTWCount, maxBWCount, txtSize) =>
+    int twVal = array.get(twCounts, index)
+    int bwVal = array.get(bwCounts, index)
+    float twPct = (twVal / totalYears) * 100 
+    float bwPct = (bwVal / totalYears) * 100
+    color twColor = color.from_gradient(twVal, 0.0, maxTWCount, color.new(color.teal, 90), color.new(color.teal, 30)) 
+    color bwColor = color.from_gradient(bwVal, 0.0, maxBWCount, color.new(color.red, 90), color.new(color.red, 30)) 
+    f_fillCell(tbl, 0, row, name, color.new(color.gray, 20), color.white, txtSize)
+    f_fillCell(tbl, 1, row, str.tostring(twVal), twColor, color.white, txtSize)
+    f_fillCell(tbl, 2, row, str.tostring(twPct, "0.0") + "%", twColor, color.white, txtSize)
+    f_fillCell(tbl, 3, row, str.tostring(bwVal), bwColor, color.white, txtSize)
+    f_fillCell(tbl, 4, row, str.tostring(bwPct, "0.0") + "%", bwColor, color.white, txtSize)
+
+// Row drawing function for Custom and Session tables
+f_drawRow_Wick_Merged(tbl, row, 
+     timeStrA, timeStrB,
+     twCounts, bwCounts, // These are maps
+     utcMinutes, 
+     totalPeriods, maxTW, maxBW, 
+     txtSize,
+     stdColor, dstColor) =>
+    int twVal = nz(twCounts.get(utcMinutes), 0)
+    int bwVal = nz(bwCounts.get(utcMinutes), 0)
+    float twPct = (twVal / totalPeriods) * 100 
+    float bwPct = (bwVal / totalPeriods) * 100 
+    color twColor = color.from_gradient(twVal, 0.0, maxTW, color.new(color.teal, 90), color.new(color.teal, 30)) 
+    color bwColor = color.from_gradient(bwVal, 0.0, maxBW, color.new(color.red, 90), color.new(color.red, 30)) 
+    
+    f_fillCell(tbl, 0, row, timeStrA, color.new(color.gray, 20), stdColor, txtSize)
+    f_fillCell(tbl, 1, row, timeStrB, color.new(color.gray, 20), dstColor, txtSize)
+    f_fillCell(tbl, 2, row, str.tostring(twVal), twColor, color.white, txtSize) 
+    f_fillCell(tbl, 3, row, str.tostring(twPct, "0.0") + "%", twColor, color.white, txtSize)
+    f_fillCell(tbl, 4, row, str.tostring(bwVal), bwColor, color.white, txtSize) 
+    f_fillCell(tbl, 5, row, str.tostring(bwPct, "0.0") + "%", bwColor, color.white, txtSize)
+
+
+// === DAILY (DOW) WICK VARIABLES ===
+var float weekHighTopWick_D = na
+var float weekHighBottomWick_D = na // Changed from "Low"
+var int   dayOfHTW_D = na // Day of High Top Wick
+var int   dayOfHBW_D = na // Day of High Bottom Wick
+var int   barOfHTW_D = na
+var int   barOfHBW_D = na
+var int[] twHistory_D = array.new_int()
+var int[] bwHistory_D = array.new_int()
+
+// === MONTHLY (WOM) WICK VARIABLES ===
+var float monthHighTopWick_W = na
+var float monthHighBottomWick_W = na // Changed from "Low"
+var int   weekOfMHTW_W = na 
+var int   weekOfMHBW_W = na 
+var int   barOfMHTW_W = na  
+var int   barOfMHBW_W = na  
+var int[] mhtwHistory = array.new_int() 
+var int[] mhbwhistory = array.new_int() 
+
+// === YEARLY (MOY) WICK VARIABLES ===
+var float yearHighTopWick_M = na
+var float yearHighBottomWick_M = na // Changed from "Low"
+var int   monthOfYHTW_M = na 
+var int   monthOfYHBW_M = na 
+var int   barOfYHTW_M = na   
+var int   barOfYHBW_M = na   
+var int[] yhtwHistory = array.new_int() 
+var int[] yhbwhistory = array.new_int() 
+
+// === CUSTOM (HTF/LTF) WICK VARIABLES ===
+var float htfHighTopWick_C = na 
+var float htfHighBottomWick_C = na // Changed from "Low"
+var int   utcMinutesOfHighTopWick_C = na 
+var int   utcMinutesOfHighBottomWick_C = na 
+var int   localDayOfHighTopWick_C = na 
+var int   localHourOfHighTopWick_C = na 
+var int   localMinuteOfHighTopWick_C = na 
+var int   localDayOfHighBottomWick_C = na 
+var int   localHourOfHighBottomWick_C = na 
+var int   localMinuteOfHighBottomWick_C = na 
+var int   barOfHighTopWick_C = na 
+var int   barOfHighBottomWick_C = na 
+var int   offsetOfHighTopWick_C = na 
+var int   offsetOfHighBottomWick_C = na 
+var int[] twHistory_C = array.new_int() 
+var int[] bwHistory_C = array.new_int() 
+var int[] offsetHistory_C = array.new_int()
+
+// === SESSION WICK VARIABLES ===
+var int[] twHistory_S = array.new_int()
+var int[] bwHistory_S = array.new_int()
+var int[] offsetHistory_S = array.new_int() 
+var float sessionHighTopWick = na
+var float sessionHighBottomWick = na // Changed from "Low"
+var int   barOfHighTopWick = na
+var int   barOfHighBottomWick = na
+var int   utcMinutesOfHighTopWick = na
+var int   utcMinutesOfHighBottomWick = na
+var int   localHourOfHighTopWick = na
+var int   localMinOfHighTopWick = na
+var int   localHourOfHighBottomWick = na
+var int   localMinOfHighBottomWick = na
+var int   offsetOfHighTopWick = na
+var int   offsetOfHighBottomWick = na
+
+
+// === SESSION STATE CALCULATION ===
+string[] sessionTimes_S = str.split(i_session_S, "-")
+string startTimeStr_S = array.get(sessionTimes_S, 0)
+string endTimeStr_S = array.get(sessionTimes_S, 1)
+
+int sessionStartHour_S = int(str.tonumber(str.substring(startTimeStr_S, 0, 2)))
+int sessionStartMin_S = int(str.tonumber(str.substring(startTimeStr_S, 2, 4)))
+int sessionEndHour_S = int(str.tonumber(str.substring(endTimeStr_S, 0, 2)))
+int sessionEndMin_S = int(str.tonumber(str.substring(endTimeStr_S, 2, 4)))
+
+int startMinutes_S = (sessionStartHour_S * 60) + sessionStartMin_S
+int endMinutes_S = (sessionEndHour_S * 60) + sessionEndMin_S
+
+int localHour_S = hour(time, i_hourlyTimezone)
+int localMinute_S = minute(time, i_hourlyTimezone)
+int localMinutes_S = (localHour_S * 60) + localMinute_S
+
+bool isOvernight_S = startMinutes_S > endMinutes_S
+bool inSession_S = isOvernight_S ? (localMinutes_S >= startMinutes_S or localMinutes_S < endMinutes_S) : (localMinutes_S >= startMinutes_S and localMinutes_S < endMinutes_S)
+bool isSessionStart_S = i_enableSessionLogic and inSession_S and not inSession_S[1]
+bool isSessionEnd_S = i_enableSessionLogic and not inSession_S and inSession_S[1]
+
+
+// === LOGIC ===
+
+bool isNewWeek = timeframe.change("W")
+bool isNewMonth = timeframe.change("M") 
+bool isNewYear = timeframe.change("12M") 
+bool isNewCustomHTF = timeframe.change(i_customHTF) 
+
+// --- CORE METRICS ---
+float barTopWick = high - math.max(open, close)
+float barBottomWick = math.min(open, close) - low
+
+// --- DAILY WICK LOGIC BLOCK ---
+if runDailyLogic
+    if isNewWeek
+        // Finalize previous week's data
+        int   finalizedDayOfHTW_D = dayOfHTW_D[1]
+        int   finalizedDayOfHBW_D = dayOfHBW_D[1]
+        int   finalizedBarOfHTW_D = barOfHTW_D[1]
+        int   finalizedBarOfHBW_D = barOfHBW_D[1]
+        float finalizedWeekHighTopWick_D = weekHighTopWick_D[1]
+        float finalizedWeekHighBottomWick_D  = weekHighBottomWick_D[1]
+
+        if i_showLabels_D
+            string htwDayStr = f_dayToString(finalizedDayOfHTW_D)
+            string hbwDayStr = f_dayToString(finalizedDayOfHBW_D)
+            if not na(finalizedBarOfHTW_D)
+                label.new(finalizedBarOfHTW_D, high, "Daily Largest Top Wick\nof the Week: " + htwDayStr, yloc = yloc.abovebar, color = i_howLabelColor_D, textcolor = color.white, style = label.style_label_down) 
+            if not na(finalizedBarOfHBW_D)
+                label.new(finalizedBarOfHBW_D, low, "Daily Largest Bottom Wick\nof the Week: " + hbwDayStr, yloc = yloc.belowbar, color = i_lowLabelColor_D, textcolor = color.white, style = label.style_label_up) 
+
+        // Store history
+        if not na(finalizedDayOfHTW_D)
+            array.push(twHistory_D, finalizedDayOfHTW_D)
+        if not na(finalizedDayOfHBW_D)
+            array.push(bwHistory_D, finalizedDayOfHBW_D)
+
+        // Prune history
+        while array.size(twHistory_D) > MAX_LOOKBACK
+            array.shift(twHistory_D)
+        while array.size(bwHistory_D) > MAX_LOOKBACK
+            array.shift(bwHistory_D)
+
+        // Reset trackers
+        weekHighTopWick_D := barTopWick
+        weekHighBottomWick_D  := barBottomWick
+        dayOfHTW_D := dayofweek
+        dayOfHBW_D := dayofweek
+        barOfHTW_D := bar_index
+        barOfHBW_D := bar_index
+    else
+        // Update trackers
+        if barTopWick > weekHighTopWick_D
+            weekHighTopWick_D := barTopWick
+            dayOfHTW_D := dayofweek
+            barOfHTW_D := bar_index
+        if barBottomWick > weekHighBottomWick_D // Changed logic from < to >
+            weekHighBottomWick_D  := barBottomWick
+            dayOfHBW_D := dayofweek
+            barOfHBW_D := bar_index
+
+// --- WEEKLY (WOM) WICK LOGIC BLOCK ---
+if runWOMLogic 
+    int currentWeekOfMonth = math.floor((dayofmonth - 1) / 7) + 1
+
+    if isNewMonth
+        // Finalize previous month's data
+        int finalizedWeekOfMHTW = weekOfMHTW_W[1]
+        int finalizedWeekOfMHBW = weekOfMHBW_W[1]
+        int finalizedBarOfMHTW = barOfMHTW_W[1]
+        int finalizedBarOfMHBW = barOfMHBW_W[1]
+        float finalizedMonthHighTopWick = monthHighTopWick_W[1]
+        float finalizedMonthHighBottomWick = monthHighBottomWick_W[1]
+        int finalizedMonth = month[1] 
+
+        if i_showLabels_WOM
+            string womMonthStr = f_monthToString(finalizedMonth) 
+            if not na(finalizedBarOfMHTW)
+                label.new(finalizedBarOfMHTW, high, "Weekly Largest Top Wick\nof the Month: " + womMonthStr, yloc = yloc.abovebar, color = i_howLabelColor_WOM, textcolor = color.white, style = label.style_label_down) 
+            if not na(finalizedBarOfMHBW)
+                label.new(finalizedBarOfMHBW, low, "Weekly Largest Bottom Wick\nof the Month: " + womMonthStr, yloc = yloc.belowbar, color = i_lowLabelColor_WOM, textcolor = color.white, style = label.style_label_up) 
+        
+        if not na(finalizedWeekOfMHTW)
+            array.push(mhtwHistory, finalizedWeekOfMHTW)
+        if not na(finalizedWeekOfMHBW)
+            array.push(mhbwhistory, finalizedWeekOfMHBW)
+            
+        // Prune history
+        while array.size(mhtwHistory) > MAX_LOOKBACK
+            array.shift(mhtwHistory)
+        while array.size(mhbwhistory) > MAX_LOOKBACK
+            array.shift(mhbwhistory)
+            
+        // Reset trackers
+        monthHighTopWick_W := barTopWick
+        monthHighBottomWick_W  := barBottomWick
+        weekOfMHTW_W := currentWeekOfMonth 
+        weekOfMHBW_W := currentWeekOfMonth 
+        barOfMHTW_W := bar_index
+        barOfMHBW_W := bar_index
+    else
+        // Update trackers
+        if barTopWick > monthHighTopWick_W
+            monthHighTopWick_W := barTopWick
+            weekOfMHTW_W := currentWeekOfMonth
+            barOfMHTW_W := bar_index
+        if barBottomWick > monthHighBottomWick_W
+            monthHighBottomWick_W := barBottomWick
+            weekOfMHBW_W := currentWeekOfMonth
+            barOfMHBW_W := bar_index
+
+// --- MONTHLY (MOY) WICK LOGIC BLOCK ---
+if runMOYLogic 
+    if isNewYear
+        // Finalize previous year's data
+        int finalizedMonthOfYHTW = monthOfYHTW_M[1]
+        int finalizedMonthOfYHBW = monthOfYHBW_M[1]
+        int finalizedBarOfYHTW = barOfYHTW_M[1]
+        int finalizedBarOfYHBW = barOfYHBW_M[1]
+        float finalizedYearHighTopWick = yearHighTopWick_M[1]
+        float finalizedYearHighBottomWick = yearHighBottomWick_M[1]
+
+        if i_showLabels_MOY
+            string yhtwMonthStr = f_monthToString(finalizedMonthOfYHTW)
+            string yhbwhMonthStr = f_monthToString(finalizedMonthOfYHBW)
+            if not na(finalizedBarOfYHTW)
+                label.new(finalizedBarOfYHTW, high, "Monthly Largest Top Wick\nof the Year: " + yhtwMonthStr, yloc = yloc.abovebar, color = i_howLabelColor_MOY, textcolor = color.white, style = label.style_label_down) 
+            if not na(finalizedBarOfYHBW)
+                label.new(finalizedBarOfYHBW, low, "Monthly Largest Bottom Wick\nof the Year: " + yhbwhMonthStr, yloc = yloc.belowbar, color = i_lowLabelColor_MOY, textcolor = color.white, style = label.style_label_up) 
+        
+        if not na(finalizedMonthOfYHTW)
+            array.push(yhtwHistory, finalizedMonthOfYHTW)
+        if not na(finalizedMonthOfYHBW)
+            array.push(yhbwhistory, finalizedMonthOfYHBW)
+            
+        // Prune history
+        while array.size(yhtwHistory) > MAX_LOOKBACK
+            array.shift(yhtwHistory)
+        while array.size(yhbwhistory) > MAX_LOOKBACK 
+            array.shift(yhbwhistory)
+            
+        // Reset trackers
+        yearHighTopWick_M := barTopWick
+        yearHighBottomWick_M  := barBottomWick
+        monthOfYHTW_M := month
+        monthOfYHBW_M := month
+        barOfYHTW_M := bar_index
+        barOfYHBW_M := bar_index
+    else
+        // Update trackers
+        if barTopWick > yearHighTopWick_M
+            yearHighTopWick_M := barTopWick
+            monthOfYHTW_M := month
+            barOfYHTW_M := bar_index
+        if barBottomWick > yearHighBottomWick_M
+            yearHighBottomWick_M := barBottomWick
+            monthOfYHBW_M := month
+            barOfYHBW_M := bar_index
+
+// --- CUSTOM WICK LOGIC BLOCK ---
+if runCustomLogic
+    // Get current bar's time info
+    int currentUtcMinutes_C = (hour(time, "Etc/UTC") * 60) + minute(time, "Etc/UTC") 
+    int currentLocalHour_C = hour(time, i_hourlyTimezone)
+    int currentLocalMinute_C = minute(time, i_hourlyTimezone)
+    int currentLocalDay_C = dayofweek(time, i_hourlyTimezone)
+    int currentOffset_C = f_calculateOffset(time, i_hourlyTimezone)
+
+    if isNewCustomHTF // Trigger on the custom HTF change
+        // Finalize previous period's data
+        int   finalizedUtcMinutesOfHighTopWick_C = utcMinutesOfHighTopWick_C[1] 
+        int   finalizedUtcMinutesOfHighBottomWick_C = utcMinutesOfHighBottomWick_C[1] 
+        int   finalizedLocalDayOfHighTopWick_C = localDayOfHighTopWick_C[1] 
+        int   finalizedLocalHourOfHighTopWick_C = localHourOfHighTopWick_C[1] 
+        int   finalizedLocalMinuteOfHighTopWick_C = localMinuteOfHighTopWick_C[1] 
+        int   finalizedLocalDayOfHighBottomWick_C = localDayOfHighBottomWick_C[1] 
+        int   finalizedLocalHourOfHighBottomWick_C = localHourOfHighBottomWick_C[1] 
+        int   finalizedLocalMinuteOfHighBottomWick_C = localMinuteOfHighBottomWick_C[1] 
+        int   finalizedBarOfHighTopWick_C = barOfHighTopWick_C[1] 
+        int   finalizedBarOfHighBottomWick_C = barOfHighBottomWick_C[1] 
+        float finalizedHTFHighTopWick_C = htfHighTopWick_C[1] 
+        float finalizedHTFHighBottomWick_C  = htfHighBottomWick_C[1] 
+        int   finalizedOffsetOfHighTopWick_C = offsetOfHighTopWick_C[1] 
+        int   finalizedOffsetOfHighBottomWick_C = offsetOfHighBottomWick_C[1] 
+
+        if i_showLabels_C
+            // Calculate end time for the LTF candle
+            int totalEndMinute_TW = (finalizedLocalHourOfHighTopWick_C * 60 + finalizedLocalMinuteOfHighTopWick_C) + chartDurationInMinutes 
+            int twEndHour = (totalEndMinute_TW / 60) 
+            int twEndMinute = totalEndMinute_TW % 60 
+            
+            int totalEndMinute_BW = (finalizedLocalHourOfHighBottomWick_C * 60 + finalizedLocalMinuteOfHighBottomWick_C) + chartDurationInMinutes 
+            int bwEndHour = (totalEndMinute_BW / 60) 
+            int bwEndMinute = totalEndMinute_BW % 60 
+
+            string ltfStr = f_formatTimeframe(timeframe.period) 
+            string htfStr = f_formatTimeframe(i_customHTF) 
+
+            string twStartTimeStr = f_timeToString(finalizedLocalHourOfHighTopWick_C, finalizedLocalMinuteOfHighTopWick_C) 
+            string twEndTimeStr = f_timeToString(twEndHour, twEndMinute) 
+            string twLabelText = ltfStr + " Largest Top Wick of " + htfStr + "\n" + twStartTimeStr + " - " + twEndTimeStr
+
+            string bwStartTimeStr = f_timeToString(finalizedLocalHourOfHighBottomWick_C, finalizedLocalMinuteOfHighBottomWick_C) 
+            string bwEndTimeStr = f_timeToString(bwEndHour, bwEndMinute) 
+            string bwLabelText = ltfStr + " Largest Bottom Wick of " + htfStr + "\n" + bwStartTimeStr + " - " + bwEndTimeStr
+            
+            if not na(finalizedBarOfHighTopWick_C) 
+                label.new(finalizedBarOfHighTopWick_C, high, twLabelText, yloc = yloc.abovebar, color = i_highVolLabelColor_C, textcolor = color.white, style = label.style_label_down) 
+            if not na(finalizedBarOfHighBottomWick_C) 
+                label.new(finalizedBarOfHighBottomWick_C, low, bwLabelText, yloc = yloc.belowbar, color = i_lowVolLabelColor_C, textcolor = color.white, style = label.style_label_up) 
+
+        // Store history
+        if not na(finalizedUtcMinutesOfHighTopWick_C) 
+            array.push(twHistory_C, finalizedUtcMinutesOfHighTopWick_C) 
+            array.push(offsetHistory_C, finalizedOffsetOfHighTopWick_C) 
+        if not na(finalizedUtcMinutesOfHighBottomWick_C) 
+            array.push(bwHistory_C, finalizedUtcMinutesOfHighBottomWick_C) 
+            array.push(offsetHistory_C, finalizedOffsetOfHighBottomWick_C) 
+
+        // Prune history
+        while array.size(twHistory_C) > MAX_LOOKBACK 
+            array.shift(twHistory_C) 
+        while array.size(bwHistory_C) > MAX_LOOKBACK 
+            array.shift(bwHistory_C) 
+        while array.size(offsetHistory_C) > (MAX_LOOKBACK * 2) 
+            array.shift(offsetHistory_C)
+
+        // Reset trackers for new HTF period
+        htfHighTopWick_C := barTopWick 
+        htfHighBottomWick_C  := barBottomWick 
+        utcMinutesOfHighTopWick_C := currentUtcMinutes_C 
+        utcMinutesOfHighBottomWick_C := currentUtcMinutes_C 
+        localDayOfHighTopWick_C := currentLocalDay_C 
+        localHourOfHighTopWick_C := currentLocalHour_C 
+        localMinuteOfHighTopWick_C := currentLocalMinute_C 
+        localDayOfHighBottomWick_C := currentLocalDay_C 
+        localHourOfHighBottomWick_C := currentLocalHour_C 
+        localMinuteOfHighBottomWick_C := currentLocalMinute_C 
+        barOfHighTopWick_C := bar_index 
+        barOfHighBottomWick_C := bar_index 
+        offsetOfHighTopWick_C := currentOffset_C 
+        offsetOfHighBottomWick_C := currentOffset_C 
+    else
+        // Update trackers during the HTF period
+        if barTopWick > htfHighTopWick_C 
+            htfHighTopWick_C := barTopWick 
+            utcMinutesOfHighTopWick_C := currentUtcMinutes_C 
+            localDayOfHighTopWick_C := currentLocalDay_C 
+            localHourOfHighTopWick_C := currentLocalHour_C 
+            localMinuteOfHighTopWick_C := currentLocalMinute_C 
+            barOfHighTopWick_C := bar_index 
+            offsetOfHighTopWick_C := currentOffset_C 
+        if barBottomWick > htfHighBottomWick_C 
+            htfHighBottomWick_C  := barBottomWick 
+            utcMinutesOfHighBottomWick_C := currentUtcMinutes_C 
+            localDayOfHighBottomWick_C := currentLocalDay_C 
+            localHourOfHighBottomWick_C := currentLocalHour_C 
+            localMinuteOfHighBottomWick_C := currentLocalMinute_C 
+            barOfHighBottomWick_C := bar_index 
+            offsetOfHighBottomWick_C := currentOffset_C 
+
+// --- SESSION WICK LOGIC BLOCK ---
+if runSessionLogic
+    // Get current bar's time info
+    int currentUtcMinutes_S = (hour(time, "Etc/UTC") * 60) + minute(time, "Etc/UTC")
+    int currentOffset_S = f_calculateOffset(time, i_hourlyTimezone) // Use shared timezone
+
+    // --- 1. Finalize Previous Session ---
+    if isSessionEnd_S
+        // Get data from the *previous* bar, which was the last bar *in* the session
+        int   finalizedUtcMinsHigh_S = utcMinutesOfHighTopWick[1]
+        int   finalizedUtcMinsLow_S = utcMinutesOfHighBottomWick[1]
+        int   finalizedBarHigh_S = barOfHighTopWick[1]
+        int   finalizedBarLow_S = barOfHighBottomWick[1]
+        float finalizedHigh_S = sessionHighTopWick[1]
+        float finalizedLow_S = sessionHighBottomWick[1]
+        int   finalizedLocalHourHigh_S = localHourOfHighTopWick[1]
+        int   finalizedLocalMinHigh_S = localMinOfHighTopWick[1]
+        int   finalizedLocalHourLow_S = localHourOfHighBottomWick[1]
+        int   finalizedLocalMinLow_S = localMinOfHighBottomWick[1]
+        int   finalizedOffsetHigh_S = offsetOfHighTopWick[1]
+        int   finalizedOffsetLow_S = offsetOfHighBottomWick[1]
+
+        // --- Store in History ---
+        if not na(finalizedUtcMinsHigh_S)
+            array.push(twHistory_S, finalizedUtcMinsHigh_S)
+            array.push(offsetHistory_S, finalizedOffsetHigh_S)
+        if not na(finalizedUtcMinsLow_S)
+            array.push(bwHistory_S, finalizedUtcMinsLow_S)
+            array.push(offsetHistory_S, finalizedOffsetLow_S)
+
+        // --- Prune History ---
+        while array.size(twHistory_S) > MAX_LOOKBACK
+            array.shift(twHistory_S)
+        while array.size(bwHistory_S) > MAX_LOOKBACK
+            array.shift(bwHistory_S)
+        while array.size(offsetHistory_S) > (MAX_LOOKBACK * 2)
+            array.shift(offsetHistory_S)
+
+        // --- Draw Labels ---
+        if i_showLabels_S
+            int totalEndMinuteH_S = (finalizedLocalHourHigh_S * 60 + finalizedLocalMinHigh_S) + chartDurationInMinutes
+            int endHourH_S = (totalEndMinuteH_S / 60)
+            int endMinH_S = totalEndMinuteH_S % 60
+            
+            int totalEndMinuteL_S = (finalizedLocalHourLow_S * 60 + finalizedLocalMinLow_S) + chartDurationInMinutes
+            int endHourL_S = (totalEndMinuteL_S / 60)
+            int endMinL_S = totalEndMinuteL_S % 60
+
+            string tfStr_S = f_formatTimeframe(timeframe.period)
+            string startTimeStrH_S = f_timeToString(finalizedLocalHourHigh_S, finalizedLocalMinHigh_S)
+            string endTimeStrH_S = f_timeToString(endHourH_S, endMinH_S)
+            string labelTextH_S = tfStr_S + " Session Largest Top Wick\n" + startTimeStrH_S + " - " + endTimeStrH_S
+
+            string startTimeStrL_S = f_timeToString(finalizedLocalHourLow_S, finalizedLocalMinLow_S)
+            string endTimeStrL_S = f_timeToString(endHourL_S, endMinL_S)
+            string labelTextL_S = tfStr_S + " Session Largest Bottom Wick\n" + startTimeStrL_S + " - " + endTimeStrL_S
+            
+            if not na(finalizedBarHigh_S)
+                label.new(finalizedBarHigh_S, high, labelTextH_S, yloc = yloc.abovebar, color = i_highLabelColor_S, textcolor = color.white, style = label.style_label_down)
+            if not na(finalizedBarLow_S)
+                label.new(finalizedBarLow_S, low, labelTextL_S, yloc = yloc.belowbar, color = i_lowLabelColor_S, textcolor = color.white, style = label.style_label_up)
+
+    // --- 2. Reset on New Session ---
+    if isSessionStart_S
+        sessionHighTopWick := barTopWick
+        sessionHighBottomWick := barBottomWick
+        barOfHighTopWick := bar_index
+        barOfHighBottomWick := bar_index
+        utcMinutesOfHighTopWick := currentUtcMinutes_S
+        utcMinutesOfHighBottomWick := currentUtcMinutes_S
+        localHourOfHighTopWick := localHour_S
+        localMinOfHighTopWick := localMinute_S
+        localHourOfHighBottomWick := localHour_S
+        localMinOfHighBottomWick := localMinute_S
+        offsetOfHighTopWick := currentOffset_S
+        offsetOfHighBottomWick := currentOffset_S
+
+    // --- 3. Track During Session ---
+    else if inSession_S
+        if barTopWick > sessionHighTopWick
+            sessionHighTopWick := barTopWick
+            barOfHighTopWick := bar_index
+            utcMinutesOfHighTopWick := currentUtcMinutes_S
+            localHourOfHighTopWick := localHour_S
+            localMinOfHighTopWick := localMinute_S
+            offsetOfHighTopWick := currentOffset_S
+        if barBottomWick > sessionHighBottomWick
+            sessionHighBottomWick := barBottomWick
+            barOfHighBottomWick := bar_index
+            utcMinutesOfHighBottomWick := currentUtcMinutes_S
+            localHourOfHighBottomWick := localHour_S
+            localMinOfHighBottomWick := localMinute_S
+            offsetOfHighBottomWick := currentOffset_S
+
+
+// --- MODULE DIVIDER LOGIC ---
+
+if runDailyLogic and i_showDivider_D and isNewWeek 
+    line.new(bar_index, high, bar_index, low, extend = extend.both, color = i_dividerColor, style = line.style_dotted)
+    if i_showDividerLabels
+        label.new(bar_index, low, "Weekly", yloc = yloc.belowbar, style = label.style_none, textcolor = i_dividerColor, size = size.small)
+
+if runWOMLogic and i_showDivider_WOM and isNewMonth 
+    line.new(bar_index, high, bar_index, low, extend = extend.both, color = i_dividerColor, style = line.style_dotted)
+    if i_showDividerLabels
+        label.new(bar_index, low, "Monthly", yloc = yloc.belowbar, style = label.style_none, textcolor = i_dividerColor, size = size.small)
+
+if runMOYLogic and i_showDivider_MOY and isNewYear 
+    line.new(bar_index, high, bar_index, low, extend = extend.both, color = i_dividerColor, style = line.style_dotted)
+    if i_showDividerLabels
+        label.new(bar_index, low, "Yearly", yloc = yloc.belowbar, style = label.style_none, textcolor = i_dividerColor, size = size.small)
+
+if runCustomLogic and i_showDivider_C and isNewCustomHTF 
+    line.new(bar_index, high, bar_index, low, extend = extend.both, color = i_dividerColor, style = line.style_dotted)
+    if i_showDividerLabels
+        label.new(bar_index, low, f_formatTimeframe(i_customHTF), yloc = yloc.belowbar, style = label.style_none, textcolor = i_dividerColor, size = size.small)
+    
+if runSessionLogic and i_showDividers_S
+    string sTimeStr = f_timeToString(sessionStartHour_S, sessionStartMin_S)
+    string eTimeStr = f_timeToString(sessionEndHour_S, sessionEndMin_S)
+    
+    if isSessionStart_S
+        line.new(bar_index, high, bar_index, low, extend = extend.both, color = i_dividerColor, style = line.style_dotted) 
+        if i_showDividerLabels
+            label.new(bar_index, low, sTimeStr, yloc = yloc.belowbar, style = label.style_none, textcolor = i_dividerColor, size = size.small) 
+    if isSessionEnd_S
+        line.new(bar_index, high, bar_index, low, extend = extend.both, color = i_dividerColor, style = line.style_dotted) 
+        if i_showDividerLabels
+            label.new(bar_index, low, eTimeStr, yloc = yloc.belowbar, style = label.style_none, textcolor = i_dividerColor, size = size.small)
+
+
+// === DAILY TABLE DRAWING ===
+if runDailyLogic and barstate.islast and i_showDailyTable 
+    int[] twCounts_D = array.new_int(8, 0)
+    int[] bwCounts_D = array.new_int(8, 0)
+    for dayVal in twHistory_D
+        if dayVal >= 1 and dayVal <= 7
+            array.set(twCounts_D, dayVal, array.get(twCounts_D, dayVal) + 1)
+    for dayVal in bwHistory_D
+        if dayVal >= 1 and dayVal <= 7
+            array.set(bwCounts_D, dayVal, array.get(bwCounts_D, dayVal) + 1)
+    float totalWeeks_D = math.max(array.size(twHistory_D), 1.0)
+    float maxTWCount_D = math.max(array.max(twCounts_D), 1.0)
+    float maxBWCount_D = math.max(array.max(bwCounts_D), 1.0)
+    var table t_D = table.new(i_tablePos_D, 5, 9, border_width = 1)
+    table.clear(t_D, 0, 0, 4, 8)
+    int row_D = 0 
+    f_drawHeader(t_D, 0, row_D, "Daily largest top/bottom wick of the week", i_tableSize_D) 
+    f_drawHeader(t_D, 1, row_D, "Top Wick Day #", i_tableSize_D) 
+    f_drawHeader(t_D, 2, row_D, "Top Wick Day %", i_tableSize_D) 
+    f_drawHeader(t_D, 3, row_D, "Btm Wick Day #", i_tableSize_D) 
+    f_drawHeader(t_D, 4, row_D, "Btm Wick Day %", i_tableSize_D) 
+    row_D += 1 
+    if i_showSun_D
+        f_drawRow_Daily(t_D, row_D, dayofweek.sunday, "Sunday", twCounts_D, bwCounts_D, totalWeeks_D, maxTWCount_D, maxBWCount_D, i_tableSize_D)
+        row_D += 1
+    f_drawRow_Daily(t_D, row_D, dayofweek.monday, "Monday", twCounts_D, bwCounts_D, totalWeeks_D, maxTWCount_D, maxBWCount_D, i_tableSize_D)
+    row_D += 1
+    f_drawRow_Daily(t_D, row_D, dayofweek.tuesday, "Tuesday", twCounts_D, bwCounts_D, totalWeeks_D, maxTWCount_D, maxBWCount_D, i_tableSize_D)
+    row_D += 1
+    f_drawRow_Daily(t_D, row_D, dayofweek.wednesday, "Wednesday", twCounts_D, bwCounts_D, totalWeeks_D, maxTWCount_D, maxBWCount_D, i_tableSize_D)
+    row_D += 1
+    f_drawRow_Daily(t_D, row_D, dayofweek.thursday, "Thursday", twCounts_D, bwCounts_D, totalWeeks_D, maxTWCount_D, maxBWCount_D, i_tableSize_D)
+    row_D += 1
+    f_drawRow_Daily(t_D, row_D, dayofweek.friday, "Friday", twCounts_D, bwCounts_D, totalWeeks_D, maxTWCount_D, maxBWCount_D, i_tableSize_D)
+    row_D += 1
+    if i_showSat_D
+        f_drawRow_Daily(t_D, row_D, dayofweek.saturday, "Saturday", twCounts_D, bwCounts_D, totalWeeks_D, maxTWCount_D, maxBWCount_D, i_tableSize_D)
+        row_D += 1
+    table.cell(t_D, 0, row_D, "Total Weeks: " + str.tostring(array.size(twHistory_D)), text_color = color.gray, text_halign = text.align_center, text_size = i_tableSize_D)
+    table.merge_cells(t_D, 0, row_D, 4, row_D)
+
+// === WEEKLY (WOM) TABLE DRAWING ===
+if runWOMLogic and barstate.islast and i_showWOMTable 
+    int[] mtwCounts = array.new_int(6, 0)
+    int[] mbwCounts = array.new_int(6, 0)
+    for weekVal in mhtwHistory
+        if weekVal >= 1 and weekVal <= 5 
+            array.set(mtwCounts, weekVal, array.get(mtwCounts, weekVal) + 1)
+    for weekVal in mhbwhistory
+        if weekVal >= 1 and weekVal <= 5 
+            array.set(mbwCounts, weekVal, array.get(mbwCounts, weekVal) + 1)
+            
+    float totalMonths = math.max(array.size(mhtwHistory), 1.0)
+    float maxMHTW = math.max(array.max(mtwCounts), 1.0)
+    float maxMHBW = math.max(array.max(mbwCounts), 1.0)
+    
+    var table t_WOM = table.new(i_tablePos_WOM, 5, 7, border_width = 1) 
+    table.clear(t_WOM, 0, 0, 4, 6) 
+    int row_WOM = 0
+
+    f_drawHeader(t_WOM, 0, row_WOM, "Weekly largest top/bottom wick of the month", i_tableSize_WOM) 
+    f_drawHeader(t_WOM, 1, row_WOM, "Top Wick Week #", i_tableSize_WOM) 
+    f_drawHeader(t_WOM, 2, row_WOM, "Top Wick Week %", i_tableSize_WOM) 
+    f_drawHeader(t_WOM, 3, row_WOM, "Btm Wick Week #", i_tableSize_WOM) 
+    f_drawHeader(t_WOM, 4, row_WOM, "Btm Wick Week %", i_tableSize_WOM) 
+    row_WOM += 1
+
+    f_drawRow_WOM(t_WOM, row_WOM, 1, "Week 1", mtwCounts, mbwCounts, totalMonths, maxMHTW, maxMHBW, i_tableSize_WOM)
+    row_WOM += 1
+    f_drawRow_WOM(t_WOM, row_WOM, 2, "Week 2", mtwCounts, mbwCounts, totalMonths, maxMHTW, maxMHBW, i_tableSize_WOM)
+    row_WOM += 1
+    f_drawRow_WOM(t_WOM, row_WOM, 3, "Week 3", mtwCounts, mbwCounts, totalMonths, maxMHTW, maxMHBW, i_tableSize_WOM)
+    row_WOM += 1
+    f_drawRow_WOM(t_WOM, row_WOM, 4, "Week 4", mtwCounts, mbwCounts, totalMonths, maxMHTW, maxMHBW, i_tableSize_WOM)
+    row_WOM += 1
+    f_drawRow_WOM(t_WOM, row_WOM, 5, "Week 5", mtwCounts, mbwCounts, totalMonths, maxMHTW, maxMHBW, i_tableSize_WOM)
+    row_WOM += 1
+    
+    table.cell(t_WOM, 0, row_WOM, "Total Months: " + str.tostring(totalMonths, "0"), text_color = color.gray, text_halign = text.align_center, text_size = i_tableSize_WOM)
+    table.merge_cells(t_WOM, 0, row_WOM, 4, row_WOM)
+    
+// === MONTHLY (MOY) TABLE DRAWING ===
+if runMOYLogic and barstate.islast and i_showMOYTable 
+    int[] ytwCounts = array.new_int(13, 0)
+    int[] ybwCounts = array.new_int(13, 0) 
+    for monthVal in yhtwHistory
+        if monthVal >= 1 and monthVal <= 12
+            array.set(ytwCounts, monthVal, array.get(ytwCounts, monthVal) + 1)
+    for monthVal in yhbwhistory 
+        if monthVal >= 1 and monthVal <= 12
+            array.set(ybwCounts, monthVal, array.get(ybwCounts, monthVal) + 1) 
+
+    float totalYears = math.max(array.size(yhtwHistory), 1.0)
+    float maxYHTW = math.max(array.max(ytwCounts), 1.0)
+    float maxYHBW = math.max(array.max(ybwCounts), 1.0) 
+
+    var table t_MOY = table.new(i_tablePos_MOY, 5, 14, border_width = 1)
+    table.clear(t_MOY, 0, 0, 4, 13)
+    int row_MOY = 0
+
+    f_drawHeader(t_MOY, 0, row_MOY, "Monthly largest top/bottom wick of the year", i_tableSize_MOY) 
+    f_drawHeader(t_MOY, 1, row_MOY, "Top Wick Month #", i_tableSize_MOY) 
+    f_drawHeader(t_MOY, 2, row_MOY, "Top Wick Month %", i_tableSize_MOY) 
+    f_drawHeader(t_MOY, 3, row_MOY, "Btm Wick Month #", i_tableSize_MOY) 
+    f_drawHeader(t_MOY, 4, row_MOY, "Btm Wick Month %", i_tableSize_MOY) 
+    row_MOY += 1
+
+    for i = 1 to 12
+        f_drawRow_MOY(t_MOY, row_MOY, i, f_monthToString(i), ytwCounts, ybwCounts, totalYears, maxYHTW, maxYHBW, i_tableSize_MOY) 
+        row_MOY += 1
+        
+    table.cell(t_MOY, 0, row_MOY, "Total Years: " + str.tostring(totalYears, "0"), text_color = color.gray, text_halign = text.align_center, text_size = i_tableSize_MOY)
+    table.merge_cells(t_MOY, 0, row_MOY, 4, row_MOY)
+
+// === CUSTOM MERGED TABLE DRAWING ===
+if runCustomLogic and barstate.islast and i_showCustomTable
+    // Use Maps to store counts
+    map<int, int> twCounts_C_tbl = map.new<int, int>()
+    map<int, int> bwCounts_C_tbl = map.new<int, int>()
+    
+    // Populate maps from history
+    for utcMinutesVal in twHistory_C
+        twCounts_C_tbl.put(utcMinutesVal, nz(twCounts_C_tbl.get(utcMinutesVal), 0) + 1) 
+    for utcMinutesVal in bwHistory_C
+        bwCounts_C_tbl.put(utcMinutesVal, nz(bwCounts_C_tbl.get(utcMinutesVal), 0) + 1) 
+
+    // Find the unique offsets (for STD/DST)
+    int[] uniqueOffsets_C = array.new<int>()
+    for offset in offsetHistory_C
+        if array.indexof(uniqueOffsets_C, offset) == -1
+            array.push(uniqueOffsets_C, offset)
+            
+    int offset1_C = array.size(uniqueOffsets_C) > 0 ? array.get(uniqueOffsets_C, 0) : 0
+    int offset2_C = array.size(uniqueOffsets_C) > 1 ? array.get(uniqueOffsets_C, 1) : offset1_C 
+    
+    int stdOffset_C = math.min(offset1_C, offset2_C)
+    int dstOffset_C = math.max(offset1_C, offset2_C)
+    
+    string stdStr_C = "Time (STD)" 
+    string dstStr_C = "Time (DST)" 
+    if stdOffset_C == dstOffset_C 
+        stdStr_C := "Time (Local)" 
+        dstStr_C := "Time (Local)" 
+        
+    // Determine current active offset
+    int currentOffset_C = f_calculateOffset(timenow, i_hourlyTimezone)
+    bool stdIsActive_C = currentOffset_C == stdOffset_C
+    bool dstIsActive_C = currentOffset_C == dstOffset_C
+
+    // Determine colors
+    color stdColor_C = color.white
+    color dstColor_C = color.white
+    if i_highlightActiveTimezone
+        stdColor_C := stdIsActive_C ? color.white : color.gray
+        dstColor_C := dstIsActive_C ? color.white : color.gray
+
+    // Get max counts for color gradients
+    float totalPeriods_C = math.max(array.size(twHistory_C), 1.0) 
+    float maxTW_C = math.max(array.size(twCounts_C_tbl.values()) > 0 ? array.max(twCounts_C_tbl.values()) : 0, 1.0)
+    float maxBW_C = math.max(array.size(bwCounts_C_tbl.values()) > 0 ? array.max(bwCounts_C_tbl.values()) : 0, 1.0)
+    
+    // Get all unique candle times
+    int[] utcMinutesToShow_C = array.new<int>()
+    for key in twCounts_C_tbl.keys()
+        array.push(utcMinutesToShow_C, key)
+    for key in bwCounts_C_tbl.keys()
+        if array.indexof(utcMinutesToShow_C, key) == -1
+            array.push(utcMinutesToShow_C, key)
+    
+    // Sort the list of times
+    int[] sortedUtcMinutesToShow_C = array.new<int>()
+    
+    if i_limitCustomRows
+        // Sort by frequency
+        map<int, int> totalCounts_C = map.new<int, int>()
+        for key in twCounts_C_tbl.keys()
+            totalCounts_C.put(key, nz(totalCounts_C.get(key), 0) + twCounts_C_tbl.get(key))
+        for key in bwCounts_C_tbl.keys()
+            totalCounts_C.put(key, nz(totalCounts_C.get(key), 0) + bwCounts_C_tbl.get(key))
+
+        int[] totalCountsArray_C = array.new<int>()
+        for utcMinute in utcMinutesToShow_C
+            array.push(totalCountsArray_C, totalCounts_C.get(utcMinute))
+            
+        int[] sortedIndices = array.sort_indices(totalCountsArray_C, order.descending)
+        
+        for index in sortedIndices
+            array.push(sortedUtcMinutesToShow_C, array.get(utcMinutesToShow_C, index))
+            
+        if array.size(sortedUtcMinutesToShow_C) > i_maxCustomRows
+            sortedUtcMinutesToShow_C := array.slice(sortedUtcMinutesToShow_C, 0, i_maxCustomRows) 
+    else
+        // Sort chronologically
+        array.sort(utcMinutesToShow_C)
+        sortedUtcMinutesToShow_C := utcMinutesToShow_C
+            
+    // --- Draw the Table ---
+    int numRows_C = array.size(sortedUtcMinutesToShow_C) + 3 
+    var table t_C = table.new(i_tablePos_C, 6, numRows_C, border_width = 1) 
+    table.clear(t_C, 0, 0, 5, numRows_C - 1) 
+    int row_C = 0 
+
+    string titleText_C = "Custom Largest Top/Bottom Wick (" + f_formatTimeframe(timeframe.period) + " of " + f_formatTimeframe(i_customHTF) + ")"
+    table.cell(t_C, 0, row_C, titleText_C, text_color = color.white, text_halign = text.align_center, text_size = i_tableSize_C, bgcolor = color.new(color.gray, 20))
+    table.merge_cells(t_C, 0, row_C, 5, row_C) 
+    row_C += 1
+
+    f_drawHeader(t_C, 0, row_C, stdStr_C, i_tableSize_C, stdColor_C) // Pass color
+    f_drawHeader(t_C, 1, row_C, dstStr_C, i_tableSize_C, dstColor_C) // Pass color
+    f_drawHeader(t_C, 2, row_C, "Top Wick #", i_tableSize_C) 
+    f_drawHeader(t_C, 3, row_C, "Top Wick %", i_tableSize_C) 
+    f_drawHeader(t_C, 4, row_C, "Btm Wick #", i_tableSize_C)
+    f_drawHeader(t_C, 5, row_C, "Btm Wick %", i_tableSize_C)
+    row_C += 1
+
+    for utcMinutesVal in sortedUtcMinutesToShow_C 
+        int utcHour = utcMinutesVal / 60
+        int utcMinute = utcMinutesVal % 60
+        string timeStrStd = f_timeToString(utcHour + stdOffset_C, utcMinute) 
+        string timeStrDst = f_timeToString(utcHour + dstOffset_C, utcMinute) 
+        
+        f_drawRow_Wick_Merged(t_C, row_C,
+           timeStrStd, timeStrDst, 
+           twCounts_C_tbl, bwCounts_C_tbl, 
+           utcMinutesVal,
+           totalPeriods_C, maxTW_C, maxBW_C, 
+           i_tableSize_C,
+           stdColor_C, dstColor_C) // Pass colors
+        row_C += 1
+        
+    string footerText_C = "Total " + i_customHTF + " Periods: " + str.tostring(totalPeriods_C, "0") 
+    table.cell(t_C, 0, row_C, footerText_C, text_color = color.gray, text_halign = text.align_center, text_size = i_tableSize_C)
+    table.merge_cells(t_C, 0, row_C, 5, row_C)
+    
+// === SESSION MERGED TABLE DRAWING ===
+if runSessionLogic and i_showTable_S and barstate.islast
+    // Use Maps to store counts
+    map<int, int> twCounts_S_tbl = map.new<int, int>()
+    map<int, int> bwCounts_S_tbl = map.new<int, int>()
+    
+    // Populate maps from history
+    for utcMinutesVal in twHistory_S
+        twCounts_S_tbl.put(utcMinutesVal, nz(twCounts_S_tbl.get(utcMinutesVal), 0) + 1) 
+    for utcMinutesVal in bwHistory_S
+        bwCounts_S_tbl.put(utcMinutesVal, nz(bwCounts_S_tbl.get(utcMinutesVal), 0) + 1) 
+
+    // Find the unique offsets (for STD/DST)
+    int[] uniqueOffsets_S = array.new<int>()
+    for offset in offsetHistory_S
+        if array.indexof(uniqueOffsets_S, offset) == -1
+            array.push(uniqueOffsets_S, offset)
+            
+    int offset1_S = array.size(uniqueOffsets_S) > 0 ? array.get(uniqueOffsets_S, 0) : 0
+    int offset2_S = array.size(uniqueOffsets_S) > 1 ? array.get(uniqueOffsets_S, 1) : 0
+    
+    int stdOffset_S = math.min(offset1_S, offset2_S)
+    int dstOffset_S = math.max(offset1_S, offset2_S)
+    
+    string stdStr_S = "Time (STD)"
+    string dstStr_S = "Time (DST)"
+    if stdOffset_S == dstOffset_S 
+        stdStr_S := "Time (Local)"
+        dstStr_S := "Time (Local)"
+
+    // Determine current active offset
+    int currentOffset_S = f_calculateOffset(timenow, i_hourlyTimezone)
+    bool stdIsActive_S = currentOffset_S == stdOffset_S
+    bool dstIsActive_S = currentOffset_S == dstOffset_S
+
+    // Determine colors
+    color stdColor_S = color.white
+    color dstColor_S = color.white
+    if i_highlightActiveTimezone
+        stdColor_S := stdIsActive_S ? color.white : color.gray
+        dstColor_S := dstIsActive_S ? color.white : color.gray
+
+    // Get max counts for color gradients
+    float totalSessions_S = math.max(array.size(twHistory_S), 1.0) 
+    float maxTW_S = math.max(array.size(twCounts_S_tbl.values()) > 0 ? array.max(twCounts_S_tbl.values()) : 0, 1.0)
+    float maxBW_S = math.max(array.size(bwCounts_S_tbl.values()) > 0 ? array.max(bwCounts_S_tbl.values()) : 0, 1.0)
+    
+    // Get all unique candle times
+    int[] utcMinutesToShow_S = array.new<int>()
+    for key in twCounts_S_tbl.keys()
+        array.push(utcMinutesToShow_S, key)
+    for key in bwCounts_S_tbl.keys()
+        if array.indexof(utcMinutesToShow_S, key) == -1
+            array.push(utcMinutesToShow_S, key)
+    
+    // Sort the list of times
+    int[] sortedUtcMinutesToShow_S = array.new<int>()
+    
+    if i_limitRows_S
+        // Sort by frequency
+        map<int, int> totalCounts_S = map.new<int, int>()
+        for key in twCounts_S_tbl.keys()
+            totalCounts_S.put(key, nz(totalCounts_S.get(key), 0) + twCounts_S_tbl.get(key))
+        for key in bwCounts_S_tbl.keys()
+            totalCounts_S.put(key, nz(totalCounts_S.get(key), 0) + bwCounts_S_tbl.get(key))
+
+        int[] totalCountsArray_S = array.new<int>()
+        for utcMinute in utcMinutesToShow_S
+            array.push(totalCountsArray_S, totalCounts_S.get(utcMinute))
+            
+        int[] sortedIndices = array.sort_indices(totalCountsArray_S, order.descending)
+        
+        for index in sortedIndices
+            array.push(sortedUtcMinutesToShow_S, array.get(utcMinutesToShow_S, index))
+            
+        if array.size(sortedUtcMinutesToShow_S) > i_maxRows_S
+            sortedUtcMinutesToShow_S := array.slice(sortedUtcMinutesToShow_S, 0, i_maxRows_S)
+    else
+        // Sort chronologically
+        array.sort(utcMinutesToShow_S)
+        sortedUtcMinutesToShow_S := utcMinutesToShow_S
+            
+    // --- Draw the Table ---
+    int numRows_S = array.size(sortedUtcMinutesToShow_S) + 3 // +3 for Title, Header, Footer
+    var table t_S = table.new(i_tablePos_S, 6, numRows_S, border_width = 1) 
+    table.clear(t_S, 0, 0, 5, numRows_S - 1) 
+    int row_S = 0 
+
+    string titleText_S = "Session Largest Top/Bottom Wick (" + f_formatTimeframe(timeframe.period) + ")"
+    table.cell(t_S, 0, row_S, titleText_S, text_color = color.white, text_halign = text.align_center, text_size = i_tableSize_S, bgcolor = color.new(color.gray, 20))
+    table.merge_cells(t_S, 0, row_S, 5, row_S) 
+    row_S += 1
+
+    f_drawHeader(t_S, 0, row_S, stdStr_S, i_tableSize_S, stdColor_S) // Pass color
+    f_drawHeader(t_S, 1, row_S, dstStr_S, i_tableSize_S, dstColor_S) // Pass color
+    f_drawHeader(t_S, 2, row_S, "Top Wick #", i_tableSize_S) 
+    f_drawHeader(t_S, 3, row_S, "Top Wick %", i_tableSize_S) 
+    f_drawHeader(t_S, 4, row_S, "Btm Wick #", i_tableSize_S)
+    f_drawHeader(t_S, 5, row_S, "Btm Wick %", i_tableSize_S)
+    row_S += 1
+
+    for utcMinutesVal in sortedUtcMinutesToShow_S 
+        int utcHour = utcMinutesVal / 60
+        int utcMinute = utcMinutesVal % 60
+        // Show the candle's START time in both STD and DST
+        string timeStrStd = f_timeToString(utcHour + stdOffset_S, utcMinute) 
+        string timeStrDst = f_timeToString(utcHour + dstOffset_S, utcMinute) 
+        
+        f_drawRow_Wick_Merged(t_S, row_S,
+             timeStrStd, timeStrDst, 
+             twCounts_S_tbl, bwCounts_S_tbl, 
+             utcMinutesVal,
+             totalSessions_S, maxTW_S, maxBW_S, 
+             i_tableSize_S,
+             stdColor_S, dstColor_S) // Pass colors
+        row_S += 1
+        
+    string footerText_S = "Total Sessions: " + str.tostring(totalSessions_S, "0") 
+    table.cell(t_S, 0, row_S, footerText_S, text_color = color.gray, text_halign = text.align_center, text_size = i_tableSize_S)
+    table.merge_cells(t_S, 0, row_S, 5, row_S)
